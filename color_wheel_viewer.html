@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Wheel &amp; Numberline Viewer</title>
+<style>
+:root {
+  --bg: #fff;
+  --bg2: #f7f7f8;
+  --bg3: #eceef1;
+  --text: #1a1a1a;
+  --text2: #666;
+  --border: #d9dbe0;
+  --border2: #9aa0a6;
+  --accent: #378ADD;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1f22;
+    --bg2: #26282c;
+    --bg3: #2f3237;
+    --text: #e8e8e8;
+    --text2: #a0a0a0;
+    --border: #3a3d42;
+    --border2: #5a5e66;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  padding: 16px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.card {
+  background: var(--bg2);
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 10px;
+}
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--text2); }
+h2 { font-size: 16px; font-weight: 500; margin-bottom: 10px; }
+h3 { font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--text); }
+button {
+  padding: 7px 11px;
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+}
+button:hover { background: var(--bg3); }
+button.active { border-color: var(--accent); background: var(--bg3); color: var(--accent); }
+input, select {
+  font-family: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+input[type=range] { padding: 0; }
+label { font-size: 12px; color: var(--text2); }
+canvas { display: block; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mapping-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mapping-table th, .mapping-table td { padding: 6px 10px; text-align: right; border-bottom: 0.5px solid var(--border); }
+.mapping-table th { font-weight: 600; color: var(--text2); font-size: 11px; white-space: nowrap; }
+.mapping-table td:first-child, .mapping-table th:first-child { text-align: left; }
+.mapping-table .swatch { display: inline-block; width: 20px; height: 20px; border-radius: 4px; vertical-align: middle; margin-right: 6px; border: 0.5px solid var(--border2); }
+</style>
+</head>
+<body>
+
+<h2>Color Wheel &amp; Numberline Viewer</h2>
+
+<div class="card">
+  <h3>Real Numberline &mdash; Octave interval [1, 2]</h3>
+  <canvas id="numline" height="130" style="width:100%;border-radius:6px"></canvas>
+  <canvas id="rgbGraph" height="140" style="width:100%;margin-top:6px;border-radius:6px"></canvas>
+  <div class="mono" style="margin-top:4px">
+    <span style="color:#0000FF">&#9632; Blue &prop; &#916;D1</span> &nbsp;
+    <span style="color:#FF0000">&#9632; Red &prop; &#916;D2</span> &nbsp;
+    <span style="color:#00FF00">&#9632; Green &prop; &#916;D3 (centred at G3)</span>
+  </div>
+</div>
+
+<div class="grid2">
+  <div class="card" style="margin-bottom:0">
+    <h3>Color/Note Wheel</h3>
+    <div style="text-align:center">
+      <svg id="wheel" width="100%" viewBox="0 0 320 320"><g id="wheelNodes"></g></svg>
+    </div>
+    <div class="row" style="justify-content:center">
+      <label>Root:</label>
+      <select id="rootSel"></select>
+      <label>Base Hz:</label>
+      <input id="freqIn" type="number" min="20" max="2000" value="220" style="width:68px">
+      <label>Dur:</label>
+      <input id="durIn" type="range" min="100" max="2000" value="600" style="width:80px">
+      <span id="durOut" style="font-size:12px;min-width:44px">600ms</span>
+    </div>
+  </div>
+  <div class="card" style="margin-bottom:0">
+    <h3>Key</h3>
+    <div class="mono" style="display:flex;flex-direction:column;gap:6px">
+      <span style="color:#0000FF">&#9632; Blue &prop; &#916;D1</span>
+      <span style="color:#FF0000">&#9632; Red &prop; &#916;D2</span>
+      <span style="color:#00FF00">&#9632; Green &prop; &#916;D3 (centred at G3)</span>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Sequences &mdash; Linear Order</h3>
+  <div class="row" style="margin-bottom:8px">
+    <button id="viewScale" class="active">Scale</button>
+    <button id="viewGen">Generative</button>
+    <button id="viewLin">Linear</button>
+  </div>
+  <div id="seqLine" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+  <div style="position:relative;height:620px">
+    <canvas id="seqChart" style="width:100%;height:100%"></canvas>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Note &rarr; RGB/Hex Mapping</h3>
+  <div style="overflow-x:auto">
+    <table class="mapping-table" id="mappingTable">
+      <thead>
+        <tr>
+          <th>Note</th><th>Value</th><th>Freq Hz</th>
+          <th>R</th><th>G</th><th>B</th>
+          <th>R%</th><th>G%</th><th>B%</th>
+          <th>Hex</th>
+        </tr>
+      </thead>
+      <tbody id="mappingBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+(function() {
+
+const log2_3 = Math.log2(3);
+const D1 = 0.0;
+const D4 = 2.0 - log2_3;
+const D2 = 0.5;
+const D5 = log2_3 - 1.0;
+const D3 = 0.25;
+
+// G3 = 27/16 ≈ 1.6875, log2(27/16) = log2(27)-4 ≈ 0.7548875 — green peak here
+const G3_log2 = Math.log2(27 / 16);
+const first = log2_3 - 1.5;
+const last = 2.5 - log2_3;
+
+function blueActivation(f) {
+  if (f < first) return 1.0 - (5.0/6.0) / first * f;
+  if (f < D4) return 1.0/6.0 + (2.0/3.0) / (D4 - first) * (f - first);
+  if (f < D2) return 5.0/6.0 + (-5.0/6.0) / (D2 - D4) * (f - D4);
+  if (f < D5) return (11.0/12.0) / (D5 - D2) * (f - D2);
+  if (f < last) return 11.0/12.0 + (-5.0/6.0) / (last - D5) * (f - D5);
+  return 1.0/12.0 + (11.0/12.0) / (1.0 - last) * (f - last);
+}
+
+function redActivation(f) {
+  return blueActivation(((f - 0.5) % 1.0 + 1.0) % 1.0);
+}
+
+// Symmetric triangle wave peaking at G3_log2 (1.0) and falling to 0 at G3_log2±0.5
+function greenActivation(f) {
+  let x = ((f - G3_log2 + 0.5) % 1.0 + 1.0) % 1.0;
+  return x < 0.5 ? 2.0 * x : 2.0 * (1.0 - x);
+}
+
+function realNumberColor(value) {
+  let f = Math.log2(value);
+  f = f - Math.floor(f);
+  return [redActivation(f), greenActivation(f), blueActivation(f)];
+}
+
+function rgbToHex(r, g, b) {
+  return '#' + [r,g,b].map(v => Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
+}
+
+function rgbStr(rgb) { return 'rgb(' + rgb.map(v=>Math.round(v*255)).join(',') + ')'; }
+
+function textColor(fill) {
+  let lum = 0.2126*fill[0] + 0.7152*fill[1] + 0.0722*fill[2];
+  return lum > 0.6 ? '#000' : '#fff';
+}
+
+function generateCircleOfFifths() {
+  let cw = [], n = 1.0;
+  for (let i = 0; i < 12; i++) {
+    let L = Math.log2(n);
+    cw.push({ pos: i, log2: L, value: n });
+    n = n * 3.0 / 2.0;
+    while (n >= 2.0) n /= 2.0;
+    while (n < 1.0) n *= 2.0;
+  }
+  return cw;
+}
+
+const sOffsets = [0, 2, 4, -1, 1, 3, 5];
+const SL = ['S1','S2','S3','S4','S5','S6','S7'];
+
+function mod12(x) { return ((x%12)+12)%12; }
+
+let audioCtx = null;
+function ac() { if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+
+function getRoot() { return parseInt(document.getElementById('rootSel').value, 10); }
+function getBaseFreq() { return parseFloat(document.getElementById('freqIn').value) || 220; }
+
+function ratioForG(targetG, rootG) {
+  let d = targetG - rootG, r = Math.pow(3, d);
+  while (r < 1) r *= 2;
+  while (r >= 2) r /= 2;
+  return r;
+}
+
+function freqForG(gi) {
+  return getBaseFreq() * ratioForG(gi, getRoot());
+}
+
+let currentView = 'scale';
+let cwData = generateCircleOfFifths();
+let wheelNodes = [];
+
+function getSeqLabels(view) {
+  if (view === 'scale') {
+    let rg = getRoot();
+    return sOffsets.map(o => 'G' + mod12(rg + o));
+  } else if (view === 'linear') {
+    let order = [0,7,2,9,4,11,6,1,8,3,10,5];
+    return order.map(i => 'G' + i);
+  } else {
+    return Array.from({length:12}, (_,i) => 'G' + i);
+  }
+}
+
+function getSeqValues(view) {
+  if (view === 'scale') {
+    let rg = getRoot();
+    return sOffsets.map(o => {
+      let gi = mod12(rg + o);
+      let v = ratioForG(gi, rg);
+      return { gi, value: v, rgb: realNumberColor(v) };
+    });
+  } else if (view === 'linear') {
+    let order = [0,7,2,9,4,11,6,1,8,3,10,5];
+    return order.map(gi => {
+      let v = cwData.find(c => c.pos === gi).value;
+      return { gi, value: v, rgb: realNumberColor(v) };
+    });
+  } else {
+    return Array.from({length:12}, (_,i) => {
+      let v = cwData.find(c => c.pos === i).value;
+      return { gi: i, value: v, rgb: realNumberColor(v) };
+    });
+  }
+}
+
+function playNote(freq, durMs) {
+  let c = ac();
+  let o = c.createOscillator(), g = c.createGain();
+  o.type = 'triangle';
+  o.frequency.value = freq;
+  let t0 = c.currentTime, dur = durMs / 1000;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.13, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.08, t0 + dur * 0.5);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(c.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+
+function getDurMs() { return parseInt(document.getElementById('durIn').value, 10) || 600; }
+
+// === Numberline canvas ===
+function drawNumberline() {
+  let canvas = document.getElementById('numline');
+  let rect = canvas.getBoundingClientRect();
+  let W = rect.width || 800;
+  canvas.width = W;
+  let H = canvas.height;
+  let ctx2 = canvas.getContext('2d');
+  ctx2.clearRect(0, 0, W, H);
+
+  let margin = 50;
+  let barY = 10, barH = 44;
+
+  for (let x = margin; x < W - margin; x++) {
+    let t = (x - margin) / (W - 2 * margin);
+    let value = Math.pow(2, t);
+    let rgb = realNumberColor(value);
+    ctx2.fillStyle = rgbStr(rgb);
+    ctx2.fillRect(x, barY, 1, barH);
+  }
+
+  ctx2.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--border');
+  ctx2.strokeRect(margin, barY, W - 2*margin, barH);
+
+  ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text');
+  ctx2.font = '11px sans-serif';
+  ctx2.textAlign = 'center';
+  ctx2.fillText('1', margin, barY - 4);
+  ctx2.fillText('2', W - margin, barY - 4);
+
+  let tickTop = barY + barH, tickBot = tickTop + 18;
+
+  let gSteps = cwData.map(c => ({
+    gi: c.pos,
+    log2: c.log2,
+    value: c.value,
+    rgb: realNumberColor(c.value)
+  }));
+  gSteps.sort((a, b) => a.log2 - b.log2);
+
+  let usedPositions = [];
+  gSteps.forEach(gs => {
+    let x = margin + gs.log2 * (W - 2*margin);
+    let tooClose = usedPositions.some(ux => Math.abs(ux - x) < 34);
+    let labelY = tooClose ? tickBot + 28 : tickBot + 14;
+
+    ctx2.strokeStyle = '#888';
+    ctx2.lineWidth = 1;
+    ctx2.beginPath();
+    ctx2.moveTo(x, tickTop);
+    ctx2.lineTo(x, tickBot);
+    ctx2.stroke();
+
+    ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text');
+    ctx2.font = '9px monospace';
+    ctx2.textAlign = 'center';
+    ctx2.fillText('G' + gs.gi, x, labelY);
+
+    ctx2.fillStyle = rgbStr(gs.rgb);
+    ctx2.fillRect(x - 6, labelY + 4, 12, 12);
+    ctx2.strokeStyle = '#666';
+    ctx2.strokeRect(x - 6, labelY + 4, 12, 12);
+
+    usedPositions.push(x);
+  });
+
+  [D1, G3_log2, D2].forEach((d, i) => {
+    let x = margin + d * (W - 2*margin);
+    ctx2.strokeStyle = i === 0 ? '#0000FF' : i === 1 ? '#00FF00' : '#FF0000';
+    ctx2.lineWidth = 2;
+    ctx2.setLineDash([3, 3]);
+    ctx2.beginPath();
+    ctx2.moveTo(x, barY - 2);
+    ctx2.lineTo(x, barY + barH + 2);
+    ctx2.stroke();
+    ctx2.setLineDash([]);
+  });
+}
+
+// === RGB activation graph ===
+function drawRGBGraph() {
+  let canvas = document.getElementById('rgbGraph');
+  let rect = canvas.getBoundingClientRect();
+  let W = rect.width || 800;
+  canvas.width = W;
+  let H = canvas.height;
+  let ctx2 = canvas.getContext('2d');
+  ctx2.clearRect(0, 0, W, H);
+
+  let margin = 50;
+  let top = 10, bottom = H - 25;
+  let graphH = bottom - top;
+
+  ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg');
+  ctx2.fillRect(margin, top, W - 2*margin, graphH);
+
+  ctx2.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--border');
+  ctx2.lineWidth = 0.5;
+  for (let i = 0; i <= 10; i++) {
+    let y = top + (i/10) * graphH;
+    ctx2.beginPath(); ctx2.moveTo(margin, y); ctx2.lineTo(W-margin, y); ctx2.stroke();
+  }
+  for (let x = margin; x <= W-margin; x += (W-2*margin)/10) {
+    ctx2.beginPath(); ctx2.moveTo(x, top); ctx2.lineTo(x, bottom); ctx2.stroke();
+  }
+
+  ctx2.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--border2');
+  ctx2.lineWidth = 1;
+  ctx2.strokeRect(margin, top, W-2*margin, graphH);
+
+  [D1, G3_log2, D2].forEach(d => {
+    let x = margin + d * (W - 2*margin);
+    ctx2.strokeStyle = 'rgba(128,128,128,0.4)';
+    ctx2.lineWidth = 0.5;
+    ctx2.setLineDash([4, 4]);
+    ctx2.beginPath();
+    ctx2.moveTo(x, top);
+    ctx2.lineTo(x, bottom);
+    ctx2.stroke();
+    ctx2.setLineDash([]);
+  });
+
+  let colors = ['#FF0000', '#00FF00', '#0000FF'];
+  let fnMap = [redActivation, greenActivation, blueActivation];
+  let names = ['R (Red)', 'G (Green)', 'B (Blue)'];
+
+  fnMap.forEach((fn, ci) => {
+    ctx2.strokeStyle = colors[ci];
+    ctx2.lineWidth = 2;
+    ctx2.beginPath();
+    for (let x = margin; x <= W-margin; x++) {
+      let t = (x - margin) / (W - 2*margin);
+      let act = fn(t);
+      let y = bottom - act * graphH;
+      if (x === margin) ctx2.moveTo(x, y);
+      else ctx2.lineTo(x, y);
+    }
+    ctx2.stroke();
+  });
+
+  ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text2');
+  ctx2.font = '10px monospace';
+  ctx2.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    let y = bottom - (i/4) * graphH;
+    ctx2.fillText((i/4).toFixed(2), margin - 6, y + 4);
+  }
+
+  ctx2.textAlign = 'center';
+  ctx2.fillText('1.0', margin, bottom + 14);
+  ctx2.fillText('G3 \u2248 3/2', margin + G3_log2*(W-2*margin), bottom + 14);
+  ctx2.fillText('\u221a2', margin + D2*(W-2*margin), bottom + 14);
+  ctx2.fillText('2.0', W-margin, bottom + 14);
+
+  ctx2.textAlign = 'left';
+  names.forEach((n, i) => {
+    ctx2.fillStyle = colors[i];
+    ctx2.fillText('\u25A0 ' + n, margin + 10 + i*80, top + 16);
+  });
+}
+
+// === Color/Note Wheel (SVG) ===
+function drawWheel() {
+  let g = document.getElementById('wheelNodes');
+  g.innerHTML = '';
+  wheelNodes = [];
+
+  let cx = 160, cy = 160, radius = 115, nodeR = 22;
+
+  for (let i = 0; i < 12; i++) {
+    let cw = cwData.find(c => c.pos === i);
+    let ang = (Math.PI * 2) * (i / 12) - Math.PI / 2;
+    let x = cx + radius * Math.cos(ang);
+    let y = cy + radius * Math.sin(ang);
+    let rgb = cw.rgb = realNumberColor(cw.value);
+    let fill = rgbStr(rgb);
+    let tColor = textColor(rgb);
+    let ratio = cw.value;
+    let freq = freqForG(i);
+
+    let group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    group.setAttribute('cursor', 'pointer');
+    group.setAttribute('data-gi', i);
+
+    let circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', x);
+    circle.setAttribute('cy', y);
+    circle.setAttribute('r', nodeR);
+    circle.setAttribute('fill', fill);
+    circle.setAttribute('stroke', 'var(--border2)');
+    circle.setAttribute('stroke-width', '1.5');
+    circle.setAttribute('data-gi', i);
+    group.appendChild(circle);
+
+    let label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', x);
+    label.setAttribute('y', y - 2);
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('dominant-baseline', 'middle');
+    label.setAttribute('font-size', '12');
+    label.setAttribute('font-weight', 'bold');
+    label.setAttribute('fill', tColor);
+    label.setAttribute('pointer-events', 'none');
+    label.textContent = 'G' + i;
+    group.appendChild(label);
+
+    let sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    sub.setAttribute('x', x);
+    sub.setAttribute('y', y + 30);
+    sub.setAttribute('text-anchor', 'middle');
+    sub.setAttribute('font-size', '9');
+    sub.setAttribute('fill', 'var(--text2)');
+    sub.setAttribute('pointer-events', 'none');
+    sub.textContent = freq.toFixed(1) + ' Hz';
+    group.appendChild(sub);
+
+    let sub2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    sub2.setAttribute('x', x);
+    sub2.setAttribute('y', y + 42);
+    sub2.setAttribute('text-anchor', 'middle');
+    sub2.setAttribute('font-size', '8');
+    sub2.setAttribute('fill', 'var(--text2)');
+    sub2.setAttribute('pointer-events', 'none');
+    sub2.textContent = '\u00d7' + ratio.toFixed(3);
+    group.appendChild(sub2);
+
+    group.addEventListener('click', () => {
+      playNote(freq, getDurMs());
+      flashNode(i);
+    });
+    g.appendChild(group);
+    wheelNodes.push({ group, circle, gi: i });
+  }
+
+  let box = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  box.setAttribute('x', cx - 65);
+  box.setAttribute('y', cy - 30);
+  box.setAttribute('width', 130);
+  box.setAttribute('height', 60);
+  box.setAttribute('rx', 8);
+  box.setAttribute('fill', 'var(--bg)');
+  box.setAttribute('stroke', 'var(--border2)');
+  box.setAttribute('stroke-width', '1');
+  g.appendChild(box);
+
+  let txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  txt.setAttribute('x', cx);
+  txt.setAttribute('y', cy - 2);
+  txt.setAttribute('text-anchor', 'middle');
+  txt.setAttribute('font-size', '10');
+  txt.setAttribute('fill', 'var(--text)');
+  txt.textContent = 'B \u221d \u0394D1';
+  g.appendChild(txt);
+
+  let txt2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  txt2.setAttribute('x', cx);
+  txt2.setAttribute('y', cy + 12);
+  txt2.setAttribute('text-anchor', 'middle');
+  txt2.setAttribute('font-size', '10');
+  txt2.setAttribute('fill', 'var(--text)');
+  txt2.textContent = 'R \u221d \u0394D2';
+  g.appendChild(txt2);
+
+  let txt3 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  txt3.setAttribute('x', cx);
+  txt3.setAttribute('y', cy + 26);
+  txt3.setAttribute('text-anchor', 'middle');
+  txt3.setAttribute('font-size', '10');
+  txt3.setAttribute('fill', 'var(--text)');
+  txt3.textContent = 'G \u221d \u0394D3 (G3)';
+  g.appendChild(txt3);
+
+  updateWheelHighlights();
+}
+
+function flashNode(gi) {
+  let o = wheelNodes.find(n => n.gi === gi);
+  if (!o) return;
+  let prevStroke = o.circle.getAttribute('stroke');
+  let prevW = o.circle.getAttribute('stroke-width');
+  o.circle.setAttribute('stroke', '#378ADD');
+  o.circle.setAttribute('stroke-width', '3');
+  setTimeout(() => {
+    o.circle.setAttribute('stroke', prevStroke);
+    o.circle.setAttribute('stroke-width', prevW);
+  }, 300);
+}
+
+function updateWheelHighlights() {
+  let rootG = getRoot();
+  let scaleSet = new Set(sOffsets.map(o => mod12(rootG + o)));
+
+  let view = currentView;
+  let highlightSet;
+  if (view === 'scale') {
+    highlightSet = scaleSet;
+  } else if (view === 'linear') {
+    highlightSet = new Set([0,7,2,9,4,11,6,1,8,3,10,5]);
+  } else {
+    highlightSet = new Set(Array.from({length:12}, (_,i) => i));
+  }
+
+  wheelNodes.forEach(n => {
+    let inSet = highlightSet.has(n.gi);
+    n.circle.setAttribute('stroke', inSet ? 'var(--accent)' : 'var(--border)');
+    n.circle.setAttribute('stroke-width', inSet ? '2' : '1');
+    n.group.setAttribute('opacity', inSet ? '1' : '0.25');
+    if (inSet) {
+      n.circle.setAttribute('stroke-dasharray', 'none');
+    }
+  });
+
+  let rootNode = wheelNodes.find(n => n.gi === rootG);
+  if (rootNode) {
+    rootNode.circle.setAttribute('stroke', '#e53e3e');
+    rootNode.circle.setAttribute('stroke-width', '2.5');
+  }
+}
+
+// === Sequence line view ===
+function drawSeqLine() {
+  let el = document.getElementById('seqLine');
+  el.innerHTML = '';
+
+  let vals = getSeqValues(currentView);
+  vals.forEach(v => {
+    let box = document.createElement('div');
+    box.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;min-width:44px';
+    let swatch = document.createElement('div');
+    swatch.style.cssText = 'width:36px;height:36px;border-radius:6px;border:1px solid var(--border2)';
+    let label = document.createElement('span');
+    label.style.cssText = 'font-size:11px;font-weight:500;margin-top:3px;color:var(--text)';
+    label.textContent = 'G' + v.gi;
+    let sub = document.createElement('span');
+    sub.style.cssText = 'font-size:9px;font-family:monospace;color:var(--text2)';
+    sub.textContent = v.value.toFixed(3);
+
+    box.appendChild(swatch);
+    box.appendChild(label);
+    box.appendChild(sub);
+
+    box.addEventListener('click', () => {
+      let freq = freqForG(v.gi);
+      playNote(freq, getDurMs());
+      flashNode(v.gi);
+    });
+    el.appendChild(box);
+  });
+}
+
+// === Sequence numberline chart ===
+function drawSeqChart() {
+  let canvas = document.getElementById('seqChart');
+  let parent = canvas.parentElement;
+  let rect = canvas.getBoundingClientRect();
+  let W = rect.width || 400;
+  let H = parent.clientHeight || 620;
+  canvas.width = W;
+  canvas.height = H;
+  let ctx2 = canvas.getContext('2d');
+  ctx2.clearRect(0, 0, W, H);
+
+  let margin = 40;
+  let barY = 30, barH = 160;
+  let tickTop = barY + barH, tickBot = tickTop + 18;
+
+  for (let x = margin; x < W - margin; x++) {
+    let t = (x - margin) / (W - 2 * margin);
+    let value = Math.pow(2, t);
+    let rgb = realNumberColor(value);
+    ctx2.fillStyle = rgbStr(rgb);
+    ctx2.fillRect(x, barY, 1, barH);
+  }
+
+  ctx2.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--border');
+  ctx2.strokeRect(margin, barY, W - 2*margin, barH);
+
+  ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text');
+  ctx2.font = '11px sans-serif';
+  ctx2.textAlign = 'center';
+  ctx2.fillText('1', margin, barY - 4);
+  ctx2.fillText('2', W - margin, barY - 4);
+
+  let vals = getSeqValues(currentView);
+  let usedPositions = [];
+
+  vals.forEach((v, idx) => {
+    let log2v = Math.log2(v.value);
+    let x = margin + log2v * (W - 2*margin);
+    let tooClose = usedPositions.some(ux => Math.abs(ux - x) < 36);
+    let labelY = tooClose ? tickBot + 30 : tickBot + 14;
+
+    ctx2.strokeStyle = '#888';
+    ctx2.lineWidth = 1;
+    ctx2.beginPath();
+    ctx2.moveTo(x, tickTop);
+    ctx2.lineTo(x, tickBot);
+    ctx2.stroke();
+
+    ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text');
+    ctx2.font = '9px monospace';
+    ctx2.textAlign = 'center';
+    ctx2.fillText('G' + v.gi, x, labelY);
+
+    ctx2.fillStyle = rgbStr(v.rgb);
+    ctx2.fillRect(x - 6, labelY + 4, 12, 12);
+    ctx2.strokeStyle = '#666';
+    ctx2.strokeRect(x - 6, labelY + 4, 12, 12);
+
+    usedPositions.push(x);
+  });
+
+  let viewLabel;
+  if (currentView === 'scale') {
+    let rg = getRoot();
+    viewLabel = 'Scale (root G' + rg + ')';
+  } else if (currentView === 'linear') {
+    viewLabel = 'Linear (CoF order)';
+  } else {
+    viewLabel = 'Generative (G0\u2192G11)';
+  }
+
+  ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text2');
+  ctx2.font = '11px sans-serif';
+  ctx2.textAlign = 'center';
+  ctx2.fillText(viewLabel, W / 2, barY - 12);
+
+  ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text2');
+  ctx2.font = '10px monospace';
+  ctx2.textAlign = 'left';
+
+  let legendX = margin + 4;
+  let legendY = tickBot + 50;
+  let cols = 2;
+  let colWidth = (W - 2 * margin) / cols;
+
+  vals.forEach((v, idx) => {
+    let hex = rgbToHex(v.rgb[0], v.rgb[1], v.rgb[2]);
+    let rp = Math.round(v.rgb[0] * 100);
+    let gp = Math.round(v.rgb[1] * 100);
+    let bp = Math.round(v.rgb[2] * 100);
+    let col = idx % cols;
+    let row = Math.floor(idx / cols);
+    let lx = legendX + col * colWidth;
+    let ly = legendY + row * 18;
+    if (ly + 10 < H) {
+      ctx2.fillStyle = rgbStr(v.rgb);
+      ctx2.fillRect(lx, ly - 10, 14, 14);
+      ctx2.strokeStyle = '#666';
+      ctx2.strokeRect(lx, ly - 10, 14, 14);
+      ctx2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text');
+      ctx2.fillText('G' + v.gi + '  R:' + rp + '% G:' + gp + '% B:' + bp + '%  ' + hex, lx + 18, ly + 2);
+    }
+  });
+}
+
+// === Mapping table ===
+function drawMappingTable() {
+  let body = document.getElementById('mappingBody');
+  body.innerHTML = '';
+
+  let sorted = cwData.map(c => {
+    let rgb = realNumberColor(c.value);
+    return {
+      gi: c.pos,
+      value: c.value,
+      freq: freqForG(c.pos),
+      rgb: rgb,
+      hex: rgbToHex(rgb[0], rgb[1], rgb[2])
+    };
+  });
+  sorted.sort((a, b) => a.gi - b.gi);
+
+  sorted.forEach(s => {
+    let tr = document.createElement('tr');
+    let rp = Math.round(s.rgb[0] * 100);
+    let gp = Math.round(s.rgb[1] * 100);
+    let bp = Math.round(s.rgb[2] * 100);
+
+    tr.innerHTML =
+      '<td><span class="swatch" style="background:' + rgbStr(s.rgb) + '"></span>G' + s.gi + '</td>' +
+      '<td>' + s.value.toFixed(6) + '</td>' +
+      '<td>' + s.freq.toFixed(2) + ' Hz</td>' +
+      '<td style="color:#FF0000">' + s.rgb[0].toFixed(4) + '</td>' +
+      '<td style="color:#00FF00">' + s.rgb[1].toFixed(4) + '</td>' +
+      '<td style="color:#0000FF">' + s.rgb[2].toFixed(4) + '</td>' +
+      '<td><strong style="color:#FF0000">' + rp + '%</strong></td>' +
+      '<td><strong style="color:#00FF00">' + gp + '%</strong></td>' +
+      '<td><strong style="color:#0000FF">' + bp + '%</strong></td>' +
+      '<td><span class="mono" style="background:' + rgbStr(s.rgb) + ';padding:1px 4px;border-radius:3px">' + s.hex + '</span></td>';
+    body.appendChild(tr);
+  });
+}
+
+// === Full update ===
+function updateAll() {
+  drawNumberline();
+  drawRGBGraph();
+  drawWheel();
+  drawSeqLine();
+  drawSeqChart();
+  drawMappingTable();
+}
+
+// Sequence view buttons
+document.getElementById('viewScale').onclick = function() {
+  currentView = 'scale';
+  document.querySelectorAll('#viewScale,#viewGen,#viewLin').forEach(b => b.classList.remove('active'));
+  this.classList.add('active');
+  updateWheelHighlights();
+  drawSeqLine();
+  drawSeqChart();
+};
+document.getElementById('viewGen').onclick = function() {
+  currentView = 'generative';
+  document.querySelectorAll('#viewScale,#viewGen,#viewLin').forEach(b => b.classList.remove('active'));
+  this.classList.add('active');
+  updateWheelHighlights();
+  drawSeqLine();
+  drawSeqChart();
+};
+document.getElementById('viewLin').onclick = function() {
+  currentView = 'linear';
+  document.querySelectorAll('#viewScale,#viewGen,#viewLin').forEach(b => b.classList.remove('active'));
+  this.classList.add('active');
+  updateWheelHighlights();
+  drawSeqLine();
+  drawSeqChart();
+};
+
+// Root selector
+let rootSel = document.getElementById('rootSel');
+for (let i = 0; i < 12; i++) {
+  let o = document.createElement('option');
+  o.value = i;
+  o.textContent = 'G' + i;
+  rootSel.appendChild(o);
+}
+rootSel.value = '0';
+rootSel.addEventListener('change', () => {
+  updateWheelHighlights();
+  drawSeqLine();
+  drawSeqChart();
+  drawMappingTable();
+});
+
+// Duration slider
+let durIn = document.getElementById('durIn');
+let durOut = document.getElementById('durOut');
+durIn.addEventListener('input', () => durOut.textContent = durIn.value + 'ms');
+
+// Frequency change -> redraw wheel labels and mapping
+document.getElementById('freqIn').addEventListener('change', () => {
+  drawWheel();
+  drawMappingTable();
+});
+
+// Responsive redraw
+window.addEventListener('resize', () => {
+  drawNumberline();
+  drawRGBGraph();
+  drawSeqChart();
+});
+
+updateAll();
+
+})();
+</script>
+</body>
+</html>
